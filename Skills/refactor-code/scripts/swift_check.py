@@ -7,6 +7,7 @@
 Options:
   --scheme NAME     default: the scheme named like the test target in --only, else like the project
   --clean-sim       use a separate simulator ("Swift Check iPhone"), so the user's app data isn't touched
+  --sim NAME        the same with a name of your own, to test several copies of a project at the same time
   --optimized       run tests in Release, for honest speed numbers (#if DEBUG code is missing there)
   --repeat N        run each test N times, to find tests that fail only sometimes
 Exit code 0 only if everything passed and at least one test ran.
@@ -59,12 +60,12 @@ def pick_scheme(names, wanted, only, project):
     sys.exit('Several schemes, choose one with --scheme: ' + ', '.join(names))
 
 
-def simulator(clean):
+def simulator(clean, name=SIM):
     devices = json.loads(run(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']).stdout)['devices']
     phones = [(tuple(map(int, re.findall(r'\d+', os.path.basename(runtime).split('iOS')[-1]))), d)
               for runtime, items in devices.items() if 'iOS' in runtime for d in items]
     if clean:
-        mine = [d for _, d in phones if d['name'] == SIM]
+        mine = [d for _, d in phones if d['name'] == name]
         if mine:
             return mine[0]['udid']
     phones = [(v, d) for v, d in phones if d['name'].startswith('iPhone')]
@@ -72,13 +73,37 @@ def simulator(clean):
         sys.exit('No iPhone simulator. Add one in Xcode > Settings > Components.')
     if clean:
         newest = max(phones, key=lambda p: p[0])[1]
-        r = run(['xcrun', 'simctl', 'create', SIM, newest['deviceTypeIdentifier']])
+        r = run(['xcrun', 'simctl', 'create', name, newest['deviceTypeIdentifier']])
         if r.returncode:
             sys.exit(r.stderr)
-        print(f'Made a simulator called "{SIM}".')
+        print(f'Made a simulator called "{name}".')
         return r.stdout.strip()
     booted = [p for p in phones if p[1]['state'] == 'Booted']
     return max(booted or phones, key=lambda p: p[0])[1]['udid']
+
+
+def binary(app):
+    """What tells two builds of one app apart. Debug builds keep the code in a library."""
+    name = os.path.basename(app)[:-len('.app')]
+    for file in (f'{name}.debug.dylib', name):
+        path = os.path.join(app, file)
+        if os.path.isfile(path):
+            return hashlib.sha1(open(path, 'rb').read()).hexdigest()
+
+
+def other_apps(device, derived, optimized):
+    """The built apps that are not the ones on the simulator. Copies of one project have the same bundle id, and Xcode
+    sometimes skips installing: the tests would then run in the app of another copy, without any error."""
+    kind = 'Release' if optimized else 'Debug'
+    different = []
+    for app in glob.glob(os.path.join(derived, 'Build', 'Products', f'{kind}-iphonesimulator', '*.app')):
+        if app.endswith('-Runner.app'):
+            continue
+        bundle = run(['plutil', '-extract', 'CFBundleIdentifier', 'raw', os.path.join(app, 'Info.plist')]).stdout.strip()
+        r = run(['xcrun', 'simctl', 'get_app_container', device, bundle, 'app'])
+        if r.returncode == 0 and binary(r.stdout.strip()) != binary(app):
+            different.append(app)
+    return different
 
 
 def show_errors(log):
@@ -121,6 +146,7 @@ def main():
     a.add_argument('--only', nargs='+', default=[])
     a.add_argument('--scheme')
     a.add_argument('--clean-sim', action='store_true')
+    a.add_argument('--sim')
     a.add_argument('--optimized', action='store_true')
     a.add_argument('--repeat', type=int)
     o = a.parse_args()
@@ -152,29 +178,44 @@ def main():
         container = ['-workspace' if found.endswith('.xcworkspace') else '-project', found]
         scheme = pick_scheme(schemes(container), o.scheme, o.only, name)
         optimized = o.action == 'release' or o.optimized
+        derived = os.path.join(work, 'Release' if optimized else 'Debug')
         cmd = ['xcodebuild', {'build': 'build-for-testing', 'release': 'build', 'test': 'test'}[o.action], *container,
-               '-scheme', scheme, '-derivedDataPath', os.path.join(work, 'Release' if optimized else 'Debug')]
+               '-scheme', scheme, '-derivedDataPath', derived]
         if o.action == 'release':
             cmd += ['-destination', 'generic/platform=iOS Simulator', '-configuration', 'Release']
         else:
-            cmd += ['-destination', 'id=' + simulator(o.clean_sim)]
+            device = simulator(o.clean_sim or o.sim, o.sim or SIM)
+            cmd += ['-destination', 'id=' + device]
         if o.optimized:
             cmd += ['-configuration', 'Release', 'ENABLE_TESTABILITY=YES']
         bundle = os.path.join(work, 'result.xcresult')
+        building = ['build-for-testing' if c == 'test' else c for c in cmd]
         if o.action == 'test':
             shutil.rmtree(bundle, ignore_errors=True)
             cmd += ['-resultBundlePath', bundle]
-            if o.clean_sim or o.optimized:
+            if o.clean_sim or o.sim or o.optimized:
                 cmd += ['-parallel-testing-enabled', 'NO']
             if o.repeat:
                 cmd += ['-test-iterations', str(o.repeat)]
             cmd += ['-only-testing:' + t for t in o.only]
         # Two test runs on one simulator replace each other's app, so the second one waits.
-        with open(os.path.join(os.path.dirname(work), 'simulator.lock'), 'w') as lock:
+        with open(os.path.join(os.path.dirname(work), f"simulator{'-' + o.sim.replace('/', '-') if o.sim else ''}.lock"), 'w') as lock:
+            wrong = []
+            code = 0
             if o.action == 'test':
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 start = time.time()
-            code = run(cmd, log).returncode
+                run(['xcrun', 'simctl', 'bootstatus', device, '-b'])
+                code = run(building, log).returncode
+                # Installing over the old app keeps its data.
+                for app in other_apps(device, derived, optimized) if code == 0 else []:
+                    run(['xcrun', 'simctl', 'install', device, app])
+            if code == 0:
+                code = run(cmd, log).returncode
+                if o.action == 'test':
+                    wrong = other_apps(device, derived, optimized)
+        if wrong:
+            sys.exit('FAILED: the simulator has another build of the app, so this run shows nothing. Run it again: ' + ', '.join(wrong))
         ok = code == 0
         empty = False
         if o.action == 'test':

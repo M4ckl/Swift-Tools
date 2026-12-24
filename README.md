@@ -1,9 +1,10 @@
 # Swift Tools
 
-Skills and two sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
+Skills and three sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
 
 - **Refactoring:** the code gets easier to read, and the app keeps doing exactly the same.
 - **Testing:** finds what no test notices, writes the missing tests and proves that they catch real mistakes.
+- **Security:** finds what someone else could do to the user of the app, with files, links, iCloud sharing or stored data.
 
 ## What's inside
 
@@ -26,6 +27,14 @@ Skills and two sub-agents for [Claude Code](https://code.claude.com/docs) that w
 | `/swift-ui-test <path>` | Taps through the app like a user (XCUITest). Can add the UI test target | each new test 3 times on a separate simulator |
 | `/swift-perf-test <area>` | Measures speed and memory, before and after a change | shows how much the runs vary |
 
+### Security
+
+| Command | What it does | How it checks itself |
+|---|---|---|
+| `/swift-security-review [area]` | Follows data from other people through the app, up to where it is saved, shown or sent. A sub-agent works in the background and sends one report. It changes nothing | tries to disprove every problem before it reports it |
+
+Without an area it checks the whole app.
+
 Add `ui` to `/swift-test` to allow a new UI test target, and `speed` for measurements: `/swift-test Checkout ui`.
 
 `<area>` is a file, a folder or just a name, for example `/refactor-code AppRouter`. Add `split` to `/refactor-area` (`/refactor-area AppRouter split`) to split a file without being asked first.
@@ -41,9 +50,11 @@ Skills/
   swift-integration-test/
   swift-ui-test/          also holds the script that adds a UI test target
   swift-perf-test/
+  swift-security-review/  the /swift-security-review command, the list of checks and the script that finds the places to look at
 Sub-Agents/
   swift-refactor.md       combines the three refactoring skills
   swift-test.md           combines the four testing skills
+  swift-security-reviewer.md
 ```
 
 ## Install
@@ -84,6 +95,15 @@ It doesn't change the app's code and doesn't fix bugs. A test for a bug it found
 
 It needs time: about 20 minutes for one feature, longer with UI tests. The Mac is busy meanwhile.
 
+## How `/swift-security-review` works
+
+1. **Facts:** a script lists every place where data comes in, where it can do damage or get out, and the settings. It never prints a secret.
+2. **Follow the data:** from the file, link or shared iCloud record to the place where it is used. For every value: what if it's the worst possible one?
+3. **Disprove:** who exactly could do this, through which lines, and is it already stopped on the way? What doesn't survive isn't reported.
+4. **Report:** the problems by severity, each with how it happens and the smallest fix, then what was checked and is fine.
+
+It only reads the code, so it can miss things, and it doesn't replace a test of the running app. For apps with money, health or login, also ask a specialist.
+
 ## Rules for all of them
 
 - **A clean file stays untouched.** Running a command twice should change nothing the second time.
@@ -105,6 +125,12 @@ They also work alone. Run them in the folder of an Xcode project or Swift packag
 S=~/.claude/skills/refactor-code/scripts
 python3 $S/refactor_check.py scan <files or folders>    # long files and functions, cut comments, TODOs
 python3 $S/swift_check.py build                         # or: release, test, test --only Target/Suite
+```
+
+The script that lists the places that matter for security:
+
+```bash
+python3 ~/.claude/skills/swift-security-review/scripts/security_scan.py <project>
 ```
 
 The script that checks tests with mistakes (run it without anything to see the format of the list):

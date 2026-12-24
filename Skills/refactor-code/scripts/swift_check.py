@@ -82,18 +82,22 @@ def simulator(clean, name=SIM):
     return max(booted or phones, key=lambda p: p[0])[1]['udid']
 
 
+def binary_file(app):
+    """The app's code. Debug builds keep it in a library."""
+    name = run(['plutil', '-extract', 'CFBundleExecutable', 'raw', os.path.join(app, 'Info.plist')]).stdout.strip()
+    library = os.path.join(app, f'{name}.debug.dylib')
+    return library if os.path.isfile(library) else os.path.join(app, name)
+
+
 def binary(app):
-    """What tells two builds of one app apart. Debug builds keep the code in a library."""
-    name = os.path.basename(app)[:-len('.app')]
-    for file in (f'{name}.debug.dylib', name):
-        path = os.path.join(app, file)
-        if os.path.isfile(path):
-            return hashlib.sha1(open(path, 'rb').read()).hexdigest()
+    if not os.path.isfile(binary_file(app)):
+        return None
+    return hashlib.sha1(open(binary_file(app), 'rb').read()).hexdigest()
 
 
 def other_apps(device, derived, optimized):
-    """The built apps that are not the ones on the simulator. Copies of one project have the same bundle id, and Xcode
-    sometimes skips installing: the tests would then run in the app of another copy, without any error."""
+    """The built apps that are not the ones on the simulator. Copies of one project have the same bundle id, and the
+    installer can skip a file it thinks it knows: the tests would then run in the app of another copy, without any error."""
     kind = 'Release' if optimized else 'Debug'
     different = []
     for app in glob.glob(os.path.join(derived, 'Build', 'Products', f'{kind}-iphonesimulator', '*.app')):
@@ -199,7 +203,9 @@ def main():
                 cmd += ['-test-iterations', str(o.repeat)]
             cmd += ['-only-testing:' + t for t in o.only]
         # Two test runs on one simulator replace each other's app, so the second one waits.
-        with open(os.path.join(os.path.dirname(work), f"simulator{'-' + o.sim.replace('/', '-') if o.sim else ''}.lock"), 'w') as lock:
+        # Only runs on the same simulator wait for each other.
+        own = o.sim or (SIM if o.clean_sim else '')
+        with open(os.path.join(os.path.dirname(work), f"simulator{'-' + own.replace('/', '-') if own else ''}.lock"), 'w') as lock:
             wrong = []
             code = 0
             if o.action == 'test':
@@ -207,8 +213,10 @@ def main():
                 start = time.time()
                 run(['xcrun', 'simctl', 'bootstatus', device, '-b'])
                 code = run(building, log).returncode
+                # The installer skips a file whose size and time are the same as before, so it gets a new time.
                 # Installing over the old app keeps its data.
                 for app in other_apps(device, derived, optimized) if code == 0 else []:
+                    os.utime(binary_file(app))
                     run(['xcrun', 'simctl', 'install', device, app])
             if code == 0:
                 code = run(cmd, log).returncode

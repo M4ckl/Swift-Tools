@@ -1,8 +1,13 @@
 # Swift Tools
 
-Skills and a sub-agent for [Claude Code](https://code.claude.com/docs) that refactor Swift and SwiftUI code. The code gets easier to read, and the app keeps doing exactly the same.
+Skills and two sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
+
+- **Refactoring:** the code gets easier to read, and the app keeps doing exactly the same.
+- **Testing:** finds what no test notices, writes the missing tests and proves that they catch real mistakes.
 
 ## What's inside
+
+### Refactoring
 
 | Command | What it does | How it checks itself |
 |---|---|---|
@@ -10,6 +15,18 @@ Skills and a sub-agent for [Claude Code](https://code.claude.com/docs) that refa
 | `/refactor-area <area>` | Structure: groups code by subject, splits big files into a folder | a script lists every code line that was lost or added |
 | `/refactor-code <area>` | Code: better names, shorter functions, no dead or repeated code | build and tests, before and after |
 | `/refactor-comments <area>` | Comments: deletes useless ones, rewrites unclear ones, keeps the "why" | a script proves that only comments changed |
+
+### Testing
+
+| Command | What it does | How it checks itself |
+|---|---|---|
+| `/swift-test <area>` | Finds the gaps, chooses the right kind of test, writes at most about 20 tests. A sub-agent works in the background and sends one report | puts mistakes into a copy of the app: the new tests must notice them. Then 20 repeats and all tests |
+| `/swift-unit-test <area>` | Unit tests with Swift Testing: rules, view models, services | mistakes for the important tests, then all tests |
+| `/swift-integration-test <area>` | Real parts together: SwiftData, migrations, files, network, StoreKit | the same |
+| `/swift-ui-test <path>` | Taps through the app like a user (XCUITest). Can add the UI test target | each new test 3 times on a separate simulator |
+| `/swift-perf-test <area>` | Measures speed and memory, before and after a change | shows how much the runs vary |
+
+Add `ui` to `/swift-test` to allow a new UI test target, and `speed` for measurements: `/swift-test Checkout ui`.
 
 `<area>` is a file, a folder or just a name, for example `/refactor-code AppRouter`. Add `split` to `/refactor-area` (`/refactor-area AppRouter split`) to split a file without being asked first.
 
@@ -19,8 +36,14 @@ Skills/
   refactor-code/          also holds the shared rules (references/) and check scripts (scripts/)
   refactor-comments/
   swift-refactor/         the /swift-refactor command, starts the sub-agent
+  swift-test/             the /swift-test command, and the script that puts mistakes into a copy
+  swift-unit-test/        also holds the shared test rules (references/)
+  swift-integration-test/
+  swift-ui-test/          also holds the script that adds a UI test target
+  swift-perf-test/
 Sub-Agents/
-  swift-refactor.md       the sub-agent: combines the three skills
+  swift-refactor.md       combines the three refactoring skills
+  swift-test.md           combines the four testing skills
 ```
 
 ## Install
@@ -30,15 +53,16 @@ You need a Mac with Xcode, an iPhone simulator, Python 3 and Claude Code. Run th
 ```bash
 mkdir -p ~/.claude/skills ~/.claude/agents
 for skill in Skills/*/; do ln -s "$PWD/${skill%/}" ~/.claude/skills/; done
-ln -s "$PWD/Sub-Agents/swift-refactor.md" ~/.claude/agents/
+for agent in Sub-Agents/*.md; do ln -s "$PWD/$agent" ~/.claude/agents/; done
 ```
 
 Then start a new Claude Code session.
 
 - These are links, so a change in this folder works at once. If you move this folder, make the links again.
-- Install all four skills. They share the rules and scripts in `refactor-code`, and look for them in `~/.claude/skills/refactor-code`.
+- Install all the skills. They share rules and scripts, and look for them in `~/.claude/skills`.
+- Installed an older version? Run the commands again. "File exists" only means that the link is already there.
 
-## How the sub-agent works
+## How `/swift-refactor` works
 
 1. **Look:** reads every file, saves a copy to go back to, runs all tests.
 2. **Plan:** one line per file. Everything that is only taste is removed from the plan.
@@ -48,17 +72,29 @@ Then start a new Claude Code session.
 
 It splits files over about 400 lines if at most half of the stored properties lose `private`.
 
+## How `/swift-test` works
+
+1. **Look:** reads the code with logic and the names of the tests, and runs all tests.
+2. **Find the gaps:** puts about 25 small mistakes into copies of the app, one at a time: `<` for `<=`, a forgotten save, an ignored error. If all tests still pass, that's a gap.
+3. **Write:** the worst gaps first, with the smallest kind of test that notices the mistake.
+4. **Prove:** the same mistakes again. A new test that notices nothing is made stronger or deleted.
+5. **Report:** bugs found, new tests with the mistake each one caught, and what is still not tested.
+
+It doesn't change the app's code and doesn't fix bugs. A test for a bug it found is marked as a known issue, so the run stays green until the bug is fixed.
+
+It needs time: about 20 minutes for one feature, longer with UI tests. The Mac is busy meanwhile.
+
 ## Rules for all of them
 
 - **A clean file stays untouched.** Running a command twice should change nothing the second time.
 - **Bugs are reported, not fixed quietly.** A fix needs its own test.
-- **They ask before risky changes,** such as renaming saved data. The sub-agent can't ask, so it leaves them and writes a question in the report.
-- **They never commit** unless you ask. The sub-agent never does.
+- **They ask before risky changes,** such as renaming saved data. The sub-agents can't ask, so they leave them and write a question in the report.
+- **They never commit** unless you ask. The sub-agents never do.
 
 ## Good to know
 
 - Passing tests don't prove everything. Try animations, gestures and navigation by hand after a split.
-- The sub-agent works in the background. Don't edit the same files while it runs.
+- The sub-agents work in the background. Don't edit the same files while they run.
 - `/refactor-code` and `/refactor-comments` also work for other languages, with that project's own build and test commands.
 
 ## The scripts
@@ -71,4 +107,13 @@ python3 $S/refactor_check.py scan <files or folders>    # long files and functio
 python3 $S/swift_check.py build                         # or: release, test, test --only Target/Suite
 ```
 
+The script that checks tests with mistakes (run it without anything to see the format of the list):
+
+```bash
+python3 ~/.claude/skills/swift-test/scripts/mistake_check.py mistakes.json
+python3 ~/.claude/skills/swift-test/scripts/mistake_check.py --clean    # deletes the copies and their simulators
+```
+
 The rules come from Apple, Google, SwiftLint, Martin Fowler and others: see [sources.md](Skills/refactor-code/references/sources.md).
+
+Part of the Swift Testing rules is based on [Swift Testing Pro](https://github.com/twostraws/Swift-Testing-Agent-Skill) by Paul Hudson ([MIT license](Skills/swift-unit-test/references/swift-testing-LICENSE.txt)).

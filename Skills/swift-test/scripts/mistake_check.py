@@ -7,6 +7,7 @@
 
 mistakes.json: [{"name": "one day too few", "file": "App/A.swift", "old": "a < b", "new": "a <= b", "tests": ["AppTests/ATests"]}]
 "old" must be in the file exactly once. Without "tests", all tests run. "name" is optional. The project itself is never changed.
+Mac apps work too. Their tests run one copy at a time on this Mac, because all copies share the app's settings and files.
 """
 import concurrent.futures, glob, hashlib, json, os, queue, re, shutil, subprocess, sys, tempfile, time
 
@@ -43,7 +44,7 @@ def simulator(copy):
 
 
 def test(copy, only):
-    """Each copy has its own simulator, or one copy's tests could run in the app of another."""
+    """Each copy has its own simulator, or one copy's tests could run in the app of another. (A Mac app ignores it.)"""
     return check(copy, 'test', '--sim', simulator(copy), *(['--only', *only] if only else []))
 
 
@@ -87,6 +88,12 @@ def run(copy, m):
             f.write(original)
 
 
+def build_products(project):
+    """Folders at the top of the project that hold only Xcode's builds, often gigabytes."""
+    found = glob.glob(os.path.join(glob.escape(project), '*', 'Build', 'Products'))
+    return [os.path.basename(os.path.dirname(os.path.dirname(f))) for f in found]
+
+
 def main():
     short = '--short' in sys.argv
     sys.argv = [a for a in sys.argv if a != '--short']
@@ -111,9 +118,10 @@ def main():
     print(f'{len(mistakes)} mistakes, {min(WORKERS, len(mistakes))} at a time. First the copies are built and tested without a mistake.', flush=True)
     copies = queue.Queue()
     folders = [os.path.join(base, f'{n}-{os.path.basename(project)}') for n in range(1, min(WORKERS, len(mistakes)) + 1)]
+    skip = [a for name in build_products(project) for a in ('--exclude', f'/{name}')]
     for folder in folders:
         os.makedirs(folder, exist_ok=True)
-        subprocess.run(['rsync', '-a', '--delete', '--exclude', '.git', '--exclude', '.build', project + '/', folder + '/'], check=True)
+        subprocess.run(['rsync', '-a', '--delete', '--exclude', '.git', '--exclude', '.build', *skip, project + '/', folder + '/'], check=True)
 
     with concurrent.futures.ThreadPoolExecutor(len(folders)) as pool:
         # Without a mistake everything must pass, or "caught" would mean nothing.

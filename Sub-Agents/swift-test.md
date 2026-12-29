@@ -49,6 +49,7 @@ From the code, list the behaviours a user would miss: each `guard`, `catch`, com
 - `old` must be in the file exactly once: take more of the line, or more lines.
 - Mistakes a person could make: `<` for `<=`, a missing `guard`, a wrong order, a forgotten save, a swapped field, an ignored error, an old value kept. Not a crash or a deleted function: every test notices those.
 - **CAUGHT:** already tested, leave it. **MISSED:** a gap, if the user would see a difference. If not (another check does the same job), drop it before you write a test for it, and say so in the report. **NOT BUILT:** write it differently. If nothing at all is caught, add a mistake that an old test surely notices, to see that the check works.
+- **Mac apps:** the tests run on the user's own Mac, and every copy of the app shares its settings and files. Before the first run, check in the code that the tests can't change the user's real data (own bundle id for Debug, or paths and `UserDefaults` as parameters). If they can, leave out the mistakes that could save or delete something, and say so in the report.
 - It takes about 20 seconds for each mistake. Start it in the background and run nothing heavy beside it, because a busy Mac makes tests slow and unreliable. You are told when it ends; meanwhile write the tests for the gaps you are sure of.
 
 Take the gaps with the worst damage. **At most about 20 tests in one run,** so that the user can still read them all; the other gaps go into the report. No gaps? Say "already well tested" with the numbers, and stop. That is a good result.

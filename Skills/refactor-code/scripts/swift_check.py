@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Builds or tests the Swift project in the current folder and prints a short result.
+iPhone apps are tested in the simulator, Mac apps on this Mac.
 
   swift_check.py build                       app and tests compile (Debug)
   swift_check.py release                     app compiles in Release
@@ -10,6 +11,8 @@ Options:
   --sim NAME        the same with a name of your own, to test several copies of a project at the same time
   --optimized       run tests in Release, for honest speed numbers (#if DEBUG code is missing there)
   --repeat N        run each test N times, to find tests that fail only sometimes
+A Mac app has no simulator: --clean-sim and --sim change nothing, and its tests run one project at a time, because every
+copy of the app shares the same settings and files. They can be the user's real ones.
 Exit code 0 only if everything passed and at least one test ran.
 """
 import argparse, fcntl, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
@@ -58,6 +61,17 @@ def pick_scheme(names, wanted, only, project):
     if len(names) == 1:
         return names[0]
     sys.exit('Several schemes, choose one with --scheme: ' + ', '.join(names))
+
+
+def is_mac_app(container, scheme):
+    """Only for the Mac. An app for both iPhone and Mac is tested in the simulator."""
+    r = run(['xcodebuild', '-showBuildSettings', '-json', *container, '-scheme', scheme])
+    try:
+        targets = json.loads(r.stdout[r.stdout.index('['):])
+    except ValueError:
+        sys.exit('Cannot read the build settings:\n' + (r.stderr or r.stdout)[-1500:])
+    platforms = {p for t in targets for p in t['buildSettings'].get('SUPPORTED_PLATFORMS', '').split()}
+    return 'macosx' in platforms and 'iphonesimulator' not in platforms
 
 
 def simulator(clean, name=SIM):
@@ -181,12 +195,15 @@ def main():
     else:
         container = ['-workspace' if found.endswith('.xcworkspace') else '-project', found]
         scheme = pick_scheme(schemes(container), o.scheme, o.only, name)
+        mac = is_mac_app(container, scheme)
         optimized = o.action == 'release' or o.optimized
         derived = os.path.join(work, 'Release' if optimized else 'Debug')
         cmd = ['xcodebuild', {'build': 'build-for-testing', 'release': 'build', 'test': 'test'}[o.action], *container,
                '-scheme', scheme, '-derivedDataPath', derived]
         if o.action == 'release':
-            cmd += ['-destination', 'generic/platform=iOS Simulator', '-configuration', 'Release']
+            cmd += ['-destination', 'generic/platform=' + ('macOS' if mac else 'iOS Simulator'), '-configuration', 'Release']
+        elif mac:
+            cmd += ['-destination', f'platform=macOS,arch={os.uname().machine}']
         else:
             device = simulator(o.clean_sim or o.sim, o.sim or SIM)
             cmd += ['-destination', 'id=' + device]
@@ -204,11 +221,16 @@ def main():
             cmd += ['-only-testing:' + t for t in o.only]
         # Two test runs on one simulator replace each other's app, so the second one waits.
         # Only runs on the same simulator wait for each other.
-        own = o.sim or (SIM if o.clean_sim else '')
+        # Copies of a Mac app share their settings, files and ports, so all Mac tests wait for each other.
+        own = 'Mac' if mac else o.sim or (SIM if o.clean_sim else '')
         with open(os.path.join(os.path.dirname(work), f"simulator{'-' + own.replace('/', '-') if own else ''}.lock"), 'w') as lock:
             wrong = []
             code = 0
-            if o.action == 'test':
+            if mac and o.action == 'test':
+                code = run(building, log).returncode   # before waiting: builds don't disturb each other
+                cmd = ['test-without-building' if c == 'test' else c for c in cmd]
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            elif o.action == 'test':
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 start = time.time()
                 run(['xcrun', 'simctl', 'bootstatus', device, '-b'])
@@ -220,7 +242,7 @@ def main():
                     run(['xcrun', 'simctl', 'install', device, app])
             if code == 0:
                 code = run(cmd, log).returncode
-                if o.action == 'test':
+                if o.action == 'test' and not mac:
                     wrong = other_apps(device, derived, optimized)
         if wrong:
             sys.exit('FAILED: the simulator has another build of the app, so this run shows nothing. Run it again: ' + ', '.join(wrong))

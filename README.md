@@ -1,10 +1,11 @@
 # Swift Tools
 
-Skills and three sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
+Skills and four sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
 
 - **Refactoring:** the code gets easier to read, and the app keeps doing exactly the same.
 - **Testing:** finds what no test notices, writes the missing tests and proves that they catch real mistakes.
 - **Security:** finds what someone else could do to the user of the app, with files, links, iCloud sharing or stored data.
+- **Saved data:** finds how a user could lose data through an update, a delete, a backup or a second iPhone.
 
 ## What's inside
 
@@ -35,6 +36,14 @@ Skills and three sub-agents for [Claude Code](https://code.claude.com/docs) that
 
 Without an area it checks the whole app.
 
+### Saved data
+
+| Command | What it does | How it checks itself |
+|---|---|---|
+| `/swift-data-guardian [area]` | Finds how a user could lose saved data: updates of the database, saving, deleting, files, backup and restore. A sub-agent works in the background and sends one report. It changes nothing | opens a database of the released version and compares every field after a restore, in a copy of the project |
+
+Without an area it checks the whole app.
+
 Add `ui` to `/swift-test` to allow a new UI test target, and `speed` for measurements: `/swift-test Checkout ui`.
 
 `<area>` is a file, a folder or just a name, for example `/refactor-code AppRouter`. Add `split` to `/refactor-area` (`/refactor-area AppRouter split`) to split a file without being asked first.
@@ -51,10 +60,12 @@ Skills/
   swift-ui-test/          also holds the script that adds a UI test target
   swift-perf-test/
   swift-security-review/  the /swift-security-review command, the list of checks and the script that finds the places to look at
+  swift-data-guardian/    the /swift-data-guardian command, and what we tested about SwiftData
 Sub-Agents/
   swift-refactor.md       combines the three refactoring skills
   swift-test.md           combines the four testing skills
   swift-security-reviewer.md
+  swift-data-guardian.md
 ```
 
 ## Install
@@ -104,6 +115,15 @@ It needs time: about 20 minutes for one feature, longer with UI tests. The Mac i
 
 It only reads the code, so it can miss things, and it doesn't replace a test of the running app. For apps with money, health or login, also ask a specialist.
 
+## How `/swift-data-guardian` works
+
+1. **Compare:** what changed since the released version in everything that saves, copies or deletes. A guard that was removed is the most frequent mistake.
+2. **Ask:** what is left if the app is killed, the disk is full, a read fails or a second iPhone writes too?
+3. **Prove:** in a copy of the project, it opens a database written by the released version, and sends every field through backup, restore and merge.
+4. **Report:** the problems by severity, each with how it happens, the smallest fix and how sure it is.
+
+It never changes the project. It can't check real iCloud or two real iPhones, so try those by hand. In a test with 10 hidden mistakes in one app it found all 10, and Claude without instructions found 9: one run each, so a small difference.
+
 ## Rules for all of them
 
 - **A clean file stays untouched.** Running a command twice should change nothing the second time.
@@ -133,7 +153,7 @@ The script that lists the places that matter for security:
 python3 ~/.claude/skills/swift-security-review/scripts/security_scan.py <project>
 ```
 
-The script that checks tests with mistakes (run it without anything to see the format of the list):
+The script that checks tests with mistakes, for iPhone and Mac apps (run it without anything to see the format of the list):
 
 ```bash
 python3 ~/.claude/skills/swift-test/scripts/mistake_check.py mistakes.json

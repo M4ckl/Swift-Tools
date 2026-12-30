@@ -1,11 +1,12 @@
 # Swift Tools
 
-Skills and four sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
+Skills and five sub-agents for [Claude Code](https://code.claude.com/docs) that work on Swift and SwiftUI apps:
 
 - **Refactoring:** the code gets easier to read, and the app keeps doing exactly the same.
 - **Testing:** finds what no test notices, writes the missing tests and proves that they catch real mistakes.
 - **Security:** finds what someone else could do to the user of the app, with files, links, iCloud sharing or stored data.
 - **Saved data:** finds how a user could lose data through an update, a delete, a backup or a second iPhone.
+- **Diagrams:** shows how an app works, and what changed in it. Also for Flutter, Kotlin and React Native apps.
 
 ## What's inside
 
@@ -44,6 +45,14 @@ Without an area it checks the whole app.
 
 Without an area it checks the whole app.
 
+### Diagrams
+
+| Command | What it does | How it checks itself |
+|---|---|---|
+| `/app-diagrams [area or question]` | Draws the app: the parts, the screens, the saved data, the logic, and how the important things work. Run it again after a change: it brings the diagrams up to date and marks what is new, changed and removed. A sub-agent works in the background and sends one report | a script finds the line of code behind every box and arrow, compares the fields of the database, and lists what no diagram shows |
+
+It works for Swift, Flutter, Kotlin and React Native apps and writes only in `docs/app-diagrams`. Open `index.html` there. Each diagram is also a `.md` file that GitHub shows as a picture. It needs Google Chrome, but no internet.
+
 Add `ui` to `/swift-test` to allow a new UI test target, and `speed` for measurements: `/swift-test Checkout ui`.
 
 `<area>` is a file, a folder or just a name, for example `/refactor-code AppRouter`. Add `split` to `/refactor-area` (`/refactor-area AppRouter split`) to split a file without being asked first.
@@ -61,11 +70,13 @@ Skills/
   swift-perf-test/
   swift-security-review/  the /swift-security-review command, the list of checks and the script that finds the places to look at
   swift-data-guardian/    the /swift-data-guardian command, and what we tested about SwiftData
+  app-diagrams/           the /app-diagrams command, the script that checks and draws, and Mermaid 13.0.0 (MIT license)
 Sub-Agents/
   swift-refactor.md       combines the three refactoring skills
   swift-test.md           combines the four testing skills
   swift-security-reviewer.md
   swift-data-guardian.md
+  app-diagrams.md
 ```
 
 ## Install

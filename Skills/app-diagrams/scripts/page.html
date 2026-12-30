@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App diagrams</title>
+<style>
+:root{--text:#1E1E24;--quiet:#63636E;--line:#DEDEE4;--side:#F6F6F8;--card:#fff;--accent:#2F6FC4;--new:#1E8E44;--changed:#B96F00;--gone:#C4352A}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:270px minmax(0,1fr);font:15px/1.45 -apple-system,Helvetica,Arial,sans-serif;color:var(--text);background:#fff}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+nav{background:var(--side);border-right:1px solid var(--line);padding:20px 12px;overflow:auto}
+nav h1{font-size:19px;margin:0 10px 14px}
+nav h2{font-size:13px;color:var(--quiet);margin:16px 10px 4px}
+nav button{display:flex;gap:8px;align-items:center;width:100%;padding:9px 10px;border-radius:9px}
+nav button:hover{background:#EAEAEF}
+nav button.on{background:#DDE8F8;font-weight:600}
+nav button span:first-child{flex:1}
+.mark{font-size:12px;font-weight:600;border-radius:9px;padding:1px 8px;background:#FBE9CC;color:#7A4A00;white-space:nowrap}
+.mark.new{background:#D5F0DC;color:#12642D}
+main{min-width:0;display:flex;flex-direction:column;height:100vh}
+header{padding:18px 24px 12px;border-bottom:1px solid var(--line)}
+h2{font-size:23px;margin:0 0 2px}
+.question{color:var(--quiet);margin:0}
+.bar{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:13px}
+.key{display:inline-flex;align-items:center;gap:6px;color:var(--quiet)}
+.key i{width:17px;height:12px;border-radius:3px;border:1.5px solid}
+.switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.switch button{padding:5px 13px}
+.switch button.on{background:var(--accent);color:#fff}
+.tools{margin-left:auto;display:flex;gap:4px}
+.tools button{border:1px solid var(--line);border-radius:8px;min-width:32px;height:30px;text-align:center;padding:0 10px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;cursor:grab;background:#fff}
+#stage.drag{cursor:grabbing}
+#pan{position:absolute;left:0;top:0;transform-origin:0 0}
+#pan svg{display:block;max-width:none!important}
+#pan g[data-id].can{cursor:pointer}
+#pan.pick g.node,#pan.pick g.edge,#pan.pick g.edgeLabel{opacity:.18}
+#pan.pick g.near{opacity:1!important}
+aside{position:absolute;right:16px;top:16px;width:320px;max-height:calc(100% - 32px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px #0002;padding:16px 18px;cursor:auto;user-select:text;touch-action:auto}
+aside h3{margin:0 24px 2px 0;font-size:17px}
+aside h4{margin:14px 0 4px;font-size:13px;color:var(--quiet);font-weight:600}
+aside p{margin:4px 0}
+aside ul{margin:0;padding:0;list-style:none}
+aside li{padding:2px 0}
+aside code{font:12px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+aside img{max-width:100%;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+.x{position:absolute;right:10px;top:10px;width:30px;height:30px;border-radius:15px;text-align:center;font-size:18px}
+.x:hover{background:#EEE}
+.link{color:var(--accent);padding:0;text-decoration:underline;text-underline-offset:2px}
+.kind{color:var(--quiet);font-size:13px}
+#start{overflow:auto;padding:26px 32px 50px;max-width:880px}
+#start h2{font-size:28px}
+#start h3{font-size:18px;margin:30px 0 8px}
+#start li{margin:4px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.cards button{border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+.cards button:hover{border-color:var(--accent)}
+.cards b{display:block;font-size:16px}
+.cards span{color:var(--quiet)}
+.Changed{color:var(--changed)}.New{color:var(--new)}.Removed{color:var(--gone)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{font-weight:600}dd{margin:0}
+details{margin-top:14px}summary{cursor:pointer}
+#story{border-top:1px solid var(--line);padding:10px 24px 14px;max-height:30vh;overflow:auto}
+#story{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 32px}
+#story h3{font-size:15px;margin:4px 0}
+#story ol,#story ul{margin:0;padding-left:20px}
+#story li{margin:3px 0}
+@media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}nav{border-right:0;border-bottom:1px solid var(--line);padding:10px;max-height:32vh}main{height:auto;min-height:0}aside{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:55%}dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav aria-label="Diagrams"></nav>
+<main></main>
+<script>
+const DATA = /*DATA*/null;
+const app = DATA.app, all = DATA.diagrams, $ = (s, e = document) => e.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null && k !== "")); return e };
+const KIND = { screen: "Screen", sheet: "Sheet or dialog", logic: "Logic", store: "Saved on the device", outside: "Outside the app", person: "Person", start: "Start", end: "End", decision: "Question", step: "Step", state: "State", model: "Saved data" };
+let view = { k: 1, x: 0, y: 0 }, now = null;
+
+document.title = `${app.name || "App"}: diagrams`;
+const isChanged = d => d.changes.some(c => !c.startsWith("Looks the same"));
+const nav = $("nav");
+nav.append(el("h1", { textContent: app.name || "App" }));
+const go = id => { if (location.hash.slice(1) === id) show(); else location.hash = id };
+const button = (id, title, mark) => { const b = el("button", { onclick: () => go(id) }, el("span", { textContent: title }), mark); b.dataset.id = id; nav.append(b) };
+button("start", "Start here");
+for (const [i, d] of all.entries()) { if (d.section !== "Start" && d.section !== all[i - 1]?.section) nav.append(el("h2", { textContent: d.section })); button(d.id, d.title, d.isNew ? el("span", { className: "mark new", textContent: "New" }) : isChanged(d) ? el("span", { className: "mark", textContent: "Changed" }) : null) }
+addEventListener("hashchange", show);
+show();
+
+function show() {
+  const id = location.hash.slice(1) || "start", d = all.find(d => d.id === id);
+  nav.querySelectorAll("button").forEach(b => { const on = b.dataset.id === (d ? id : "start"); b.classList.toggle("on", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current") });
+  $("main").replaceChildren();
+  d ? diagram(d) : start();
+}
+
+function start() {
+  const page = el("div", { id: "start" }, el("h2", { textContent: app.name || "App" }), el("p", { textContent: app.about }), app.platform ? el("p", { className: "question", textContent: app.platform }) : null);
+  const news = all.filter(d => d.changes.length || d.isNew);
+  if (app.before) {
+    page.append(el("h3", { textContent: `What changed since ${app.before}${app.beforeCommit ? ` (${app.beforeCommit})` : ""}` }));
+    if (app.changes) page.append(el("p", { textContent: app.changes }));
+    if (!news.length && !app.gone.length) page.append(el("p", { textContent: "The diagrams are the same as before." }));
+    for (const d of news) page.append(el("p", {}, el("button", { className: "link", textContent: d.title, onclick: () => go(d.id) })), el("ul", {}, ...(d.isNew ? [el("li", { className: "New", textContent: "New diagram" })] : d.changes.map(c => el("li", { className: c.split(/[ :]/)[0], textContent: c })))));
+    for (const g of app.gone) page.append(el("p", { className: "Removed", textContent: `Removed diagram: ${g}` }));
+  }
+  page.append(el("h3", { textContent: "The diagrams" }), el("div", { className: "cards" }, ...all.map(d => el("button", { onclick: () => go(d.id) }, el("b", { textContent: d.title }), el("span", { textContent: d.question })))));
+  if (app.words?.length) page.append(el("h3", { textContent: "Words of this app" }), el("dl", {}, ...app.words.flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })])));
+  const unsure = all.flatMap(d => [...Object.values(d.nodes), ...d.links].filter(x => x.unsure).map(x => `${d.title}: ${x.name || x.label}: ${x.unsure}`));
+  page.append(el("h3", { textContent: "How sure is it?" }), el("p", { textContent: `${app.sure} of ${app.total} boxes, arrows and rules are proved by a line of code. Checked on ${app.date}${app.commit ? `, commit ${app.commit}` : ""}.` }));
+  if (unsure.length) page.append(el("p", { textContent: "Not proved:" }), el("ul", {}, ...unsure.map(t => el("li", { textContent: t }))));
+  if (app.leftOut?.length) page.append(el("details", {}, el("summary", { textContent: "Left out on purpose" }), el("ul", {}, ...app.leftOut.map(([a, b]) => el("li", { textContent: `${a}: ${b}` })))));
+  $("main").append(page);
+}
+
+function diagram(d) {
+  let changes = false;
+  const stage = el("div", { id: "stage" }), pan = el("div", { id: "pan" }), bar = el("div", { className: "bar" });
+  for (const [name, fill, line] of d.legend) { const i = el("i"); i.style.background = fill; i.style.borderColor = line; bar.append(el("span", { className: "key" }, i, name)) }
+  if (d.svgChanges) {
+    const put = c => { changes = c; a.classList.toggle("on", !c); b.classList.toggle("on", c); a.ariaPressed = !c; b.ariaPressed = c; draw() };
+    const a = el("button", { textContent: "Now", onclick: () => put(false) }), b = el("button", { textContent: "What changed", onclick: () => put(true) });
+    bar.prepend(el("span", { className: "switch" }, a, b)); setTimeout(() => put(false));
+  } else setTimeout(draw);
+  const zoom = (f, x = stage.clientWidth / 2, y = stage.clientHeight / 2) => { const k = Math.min(Math.max(view.k * f, .1), 4); view.x = x - (x - view.x) * k / view.k; view.y = y - (y - view.y) * k / view.k; view.k = k; place() };
+  bar.append(el("span", { className: "tools" }, el("button", { textContent: "−", ariaLabel: "Smaller", onclick: () => zoom(.8) }), el("button", { textContent: "+", ariaLabel: "Larger", onclick: () => zoom(1.25) }), el("button", { textContent: "Fit", onclick: () => fit() })));
+  $("main").append(el("header", {}, el("h2", { textContent: d.title }), el("p", { className: "question", textContent: d.question }), bar), stage);
+  const words = [["In words", d.story, "ol"], ["Good to know", d.rules, "ul"], ["Check it yourself", d.try, "ul"]].filter(w => w[1].length);
+  if (words.length) $("main").append(el("div", { id: "story" }, ...words.map(([title, rows, tag]) => el("section", {}, el("h3", { textContent: title }), el(tag, {}, ...rows.map(s => el("li", { textContent: s })))))));
+  stage.append(pan); now = { stage, pan };
+
+  function draw() {
+    $("aside")?.remove(); pan.className = "";
+    pan.innerHTML = changes ? d.svgChanges : d.svg;
+    const svg = $("svg", pan), [, , w, h] = svg.getAttribute("viewBox").split(/[ ,]+/).map(Number);
+    svg.style.width = w + "px"; svg.style.height = h + "px"; Object.assign(now, { w, h });
+    for (const g of boxes()) { g.classList.add("can"); g.tabIndex = 0; g.setAttribute("role", "button"); g.setAttribute("aria-label", d.nodes[idOf(g)].name || "Start or end"); g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(idOf(g)) } } }
+    fit(.8);
+  }
+  function idOf(g) { const i = (g.dataset.id || "").replace(/_n$/, ""); return d.nodes[i] ? i : null }
+  function boxes() { return [...pan.querySelectorAll("g[data-id]")].filter(g => /_n$/.test(g.dataset.id) && idOf(g)) }
+  function place() { pan.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})` }
+  // At first large enough to read, from its beginning; Fit shows all of it.
+  function fit(least = 0) { const { w, h } = now, W = stage.clientWidth, H = stage.clientHeight; view.k = Math.max(Math.min((W - 40) / w, (H - 40) / h, 1.25), least); view.x = w * view.k > W ? 20 : (W - w * view.k) / 2; view.y = Math.max((H - h * view.k) / 2, 12); place() }
+
+  function open(id) {
+    const n = d.nodes[id], name = i => d.nodes[i]?.name || KIND[d.nodes[i]?.type] || i;
+    $("aside")?.remove();
+    const out = d.links.filter(l => l.from === id), inn = d.links.filter(l => l.to === id);
+    const near = new Set([id, ...out.map(l => l.to), ...inn.map(l => l.from)]);
+    pan.classList.toggle("pick", d.kind === "flow");
+    for (const g of pan.querySelectorAll("g[data-id]")) { const e = g.dataset.id.match(/^L_(\w+?)_n_(\w+?)_n_\d+$/); g.classList.toggle("near", e ? e[1] === id || e[2] === id : near.has(g.dataset.id.replace(/_n$/, ""))) }
+    const list = (title, links, end) => links.length ? [el("h4", { textContent: title }), el("ul", {}, ...links.map(l => el("li", {}, el("button", { className: "link", textContent: name(l[end]), onclick: () => open(l[end]) }), l.label ? ` ${l.label}` : "", l.unsure ? ` (not sure: ${l.unsure})` : "")))] : [];
+    const mark = n.mark, box = el("aside", { ariaLabel: n.name },
+      el("button", { className: "x", textContent: "×", ariaLabel: "Close", onclick: shut }), el("h3", { textContent: n.name || KIND[n.type] }), el("div", { className: "kind", textContent: KIND[n.type] || "" }),
+      n.note ? el("p", { textContent: n.note }) : null, n.more ? el("p", { textContent: n.more }) : null, n.unsure ? el("p", { className: "Changed", textContent: `Not sure: ${n.unsure}` }) : null,
+      ...(mark ? [el("h4", { textContent: "Since the last time" }), ...(mark[0] === "added" ? [el("p", { className: "New", textContent: "New" })] : mark[0] === "code" ? [el("p", { textContent: "Looks the same, but its code changed." })] : mark[1].map(t => el("p", { className: "Changed", textContent: t })))] : []),
+      n.opens ? el("p", {}, el("button", { className: "link", textContent: `Open the diagram “${all.find(x => x.id === n.opens)?.title}”`, onclick: () => go(n.opens) })) : null,
+      n.picture ? el("img", { src: n.picture, alt: `Picture of ${n.name}` }) : null,
+      ...list("Goes to", out, "to"), ...list("Comes from", inn, "from"),
+      ...(n.at.length ? [el("h4", { textContent: "In the code" }), el("ul", {}, ...n.at.map(a => el("li", {}, el("code", { textContent: a }))))] : []));
+    stage.append(box);
+  }
+  function shut() { $("aside")?.remove(); pan.classList.remove("pick") }
+
+  let from = null, moved = false; const fingers = new Map();
+  stage.onpointerdown = e => { if (e.target.closest("aside")) return; fingers.set(e.pointerId, e); from = { x: e.clientX - view.x, y: e.clientY - view.y }; moved = false };
+  stage.onpointermove = e => {
+    if (!fingers.has(e.pointerId)) return;
+    const old = fingers.get(e.pointerId); fingers.set(e.pointerId, e);
+    if (fingers.size === 2) { const o = [...fingers.values()].find(f => f.pointerId !== e.pointerId), r = stage.getBoundingClientRect(), gap = f => Math.hypot(f.clientX - o.clientX, f.clientY - o.clientY); moved = true; zoom(gap(e) / Math.max(gap(old), 1), (e.clientX + o.clientX) / 2 - r.left, (e.clientY + o.clientY) / 2 - r.top); from = null; return }
+    if (!from) return;
+    if (!moved && Math.hypot(e.clientX - from.x - view.x, e.clientY - from.y - view.y) < 5) return;
+    moved = true; stage.classList.add("drag"); view.x = e.clientX - from.x; view.y = e.clientY - from.y; place();
+  };
+  const up = e => { if (!fingers.delete(e.pointerId)) return; stage.classList.remove("drag"); from = null; if (moved || e.type !== "pointerup") return; const g = e.target.closest?.("g[data-id]"), id = g && idOf(g); id ? open(id) : shut() };
+  stage.onpointerup = stage.onpointercancel = stage.onpointerleave = up;
+  stage.addEventListener("wheel", e => { if (e.target.closest("aside")) return; e.preventDefault(); const r = stage.getBoundingClientRect(); if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY * .01), e.clientX - r.left, e.clientY - r.top); else { view.x -= e.deltaX; view.y -= e.deltaY; place() } }, { passive: false });
+  onkeydown = e => { if (e.key === "Escape") shut() };
+  onresize = () => now?.stage.isConnected && fit();
+}
+</script>
+</body>
+</html>
